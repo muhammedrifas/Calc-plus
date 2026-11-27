@@ -46,4 +46,11 @@ class ModuleRegistry {
       (m is ToolkitModule && m.modes.any((mode) => mode.title.toLowerCase().contains(lowerQuery)))
     ).toList();
   }
+
+  static CalculatorModule? findById(String id) {
+    for (final module in allModules) {
+      if (module.id == id) return module;
+    }
+    return null;
+  }
 }

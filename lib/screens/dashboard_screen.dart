@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart';
+import 'package:omni_calc/core/models/calculator_module.dart';
 import 'package:omni_calc/core/registry/module_registry.dart';
 import 'package:omni_calc/core/providers/favorites_provider.dart';
+import 'package:omni_calc/core/services/shortcut_service.dart';
 import 'package:omni_calc/core/theme/app_theme_extension.dart';
 
 class DashboardScreen extends ConsumerStatefulWidget {
@@ -16,14 +18,119 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
   final TextEditingController _searchController = TextEditingController();
   String _searchQuery = '';
 
-  // Update these with your deployed GitHub Pages URLs
-  static const String _privacyPolicyUrl = 'https://muhammedrifas.github.io/Calc-plus-privacy-and-feedback/';
-  static const String _feedbackUrl = 'https://muhammedrifas.github.io/Calc-plus-privacy-and-feedback/feedback.html';
+  static const String _privacyPolicyUrl =
+      'https://muhammedrifas.github.io/Calc-plus-privacy-and-feedback/';
+  static const String _feedbackUrl =
+      'https://muhammedrifas.github.io/Calc-plus-privacy-and-feedback/feedback.html';
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      ShortcutService.init(_openCalculatorById);
+    });
+  }
 
   @override
   void dispose() {
     _searchController.dispose();
     super.dispose();
+  }
+
+  void _openModule(CalculatorModule module) {
+    Navigator.push(
+      context,
+      MaterialPageRoute(builder: (context) => module.buildUI(context)),
+    );
+  }
+
+  void _openCalculatorById(String moduleId) {
+    final module = ModuleRegistry.findById(moduleId);
+    if (module == null || !mounted) return;
+
+    Navigator.of(context).popUntil((route) => route.isFirst);
+    _openModule(module);
+  }
+
+  void _showModuleOptions(CalculatorModule module) {
+    final theme = context.omniTheme;
+    final isFav = ref.read(favoritesProvider).contains(module.id);
+
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: theme.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
+      ),
+      builder: (sheetContext) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 8.0),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              ListTile(
+                leading: CircleAvatar(
+                  backgroundColor: module.primaryColor.withOpacity(0.18),
+                  child: Icon(module.icon, color: module.primaryColor, size: 20),
+                ),
+                title: Text(
+                  module.name,
+                  style: TextStyle(
+                    color: theme.textPrimary,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+                subtitle: Text(
+                  module.description,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(color: theme.textMuted, fontSize: 12),
+                ),
+              ),
+              const Divider(height: 1),
+              ListTile(
+                leading: Icon(
+                  isFav ? Icons.star_rounded : Icons.star_outline_rounded,
+                  color: isFav ? theme.chartSecondary : theme.textMuted,
+                ),
+                title: Text(
+                  isFav ? 'Remove from Favorites' : 'Add to Favorites',
+                  style: TextStyle(color: theme.textPrimary),
+                ),
+                onTap: () {
+                  ref.read(favoritesProvider.notifier).toggleFavorite(module.id);
+                  Navigator.pop(sheetContext);
+                },
+              ),
+              ListTile(
+                leading: Icon(
+                  Icons.add_to_home_screen_rounded,
+                  color: theme.secondary,
+                ),
+                title: Text(
+                  'Add Shortcut to Home Screen',
+                  style: TextStyle(color: theme.textPrimary),
+                ),
+                onTap: () async {
+                  Navigator.pop(sheetContext);
+                  final ok = await ShortcutService.pinCalculator(
+                    moduleId: module.id,
+                    label: module.name,
+                  );
+                  if (!ok && mounted) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(
+                        content: Text('Your launcher does not support pinned shortcuts.'),
+                      ),
+                    );
+                  }
+                },
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 
   Future<void> _launchExternalUrl(String url) async {
@@ -48,7 +155,8 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
         .toList();
 
     final isSearching = _searchQuery.trim().isNotEmpty;
-    final searchResults = isSearching ? ModuleRegistry.search(_searchQuery.trim()) : [];
+    final searchResults =
+        isSearching ? ModuleRegistry.search(_searchQuery.trim()) : <CalculatorModule>[];
 
     return Scaffold(
       backgroundColor: theme.scaffoldBg,
@@ -175,7 +283,10 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                         ),
                         title: Text(
                           module.name,
-                          style: TextStyle(color: theme.textPrimary, fontWeight: FontWeight.w600),
+                          style: TextStyle(
+                            color: theme.textPrimary,
+                            fontWeight: FontWeight.w600,
+                          ),
                         ),
                         subtitle: Text(
                           module.description,
@@ -186,14 +297,11 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                             isFav ? Icons.star_rounded : Icons.star_outline_rounded,
                             color: isFav ? theme.chartSecondary : theme.textMuted,
                           ),
-                          onPressed: () => ref.read(favoritesProvider.notifier).toggleFavorite(module.id),
+                          onPressed: () =>
+                              ref.read(favoritesProvider.notifier).toggleFavorite(module.id),
                         ),
-                        onTap: () {
-                          Navigator.push(
-                            context,
-                            MaterialPageRoute(builder: (context) => module.buildUI(context)),
-                          );
-                        },
+                        onTap: () => _openModule(module),
+                        onLongPress: () => _showModuleOptions(module),
                       );
                     },
                     childCount: searchResults.length,
@@ -206,7 +314,11 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                     padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 6.0),
                     child: Text(
                       'Favorites',
-                      style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: theme.textPrimary),
+                      style: TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.bold,
+                        color: theme.textPrimary,
+                      ),
                     ),
                   ),
                 ),
@@ -223,10 +335,8 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                       (context, index) {
                         final module = favoriteModules[index];
                         return InkWell(
-                          onTap: () => Navigator.push(
-                            context,
-                            MaterialPageRoute(builder: (_) => module.buildUI(context)),
-                          ),
+                          onTap: () => _openModule(module),
+                          onLongPress: () => _showModuleOptions(module),
                           borderRadius: BorderRadius.circular(12),
                           child: Container(
                             decoration: BoxDecoration(
@@ -239,10 +349,15 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                                 end: Alignment.bottomRight,
                               ),
                               borderRadius: BorderRadius.circular(12),
-                              border: Border.all(color: module.primaryColor.withOpacity(0.35)),
+                              border: Border.all(
+                                color: module.primaryColor.withOpacity(0.35),
+                              ),
                             ),
                             child: Padding(
-                              padding: const EdgeInsets.symmetric(horizontal: 12.0, vertical: 10.0),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 12.0,
+                                vertical: 10.0,
+                              ),
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -276,7 +391,11 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                   padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 6.0),
                   child: Text(
                     'All Categories',
-                    style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: theme.textPrimary),
+                    style: TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.bold,
+                      color: theme.textPrimary,
+                    ),
                   ),
                 ),
               ),
@@ -310,7 +429,11 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                             leading: CircleAvatar(
                               radius: 16,
                               backgroundColor: module.primaryColor.withOpacity(0.18),
-                              child: Icon(module.icon, color: module.primaryColor, size: 18),
+                              child: Icon(
+                                module.icon,
+                                color: module.primaryColor,
+                                size: 18,
+                              ),
                             ),
                             title: Text(
                               module.name,
@@ -330,14 +453,12 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                                 color: isFav ? theme.chartSecondary : theme.textMuted,
                                 size: 20,
                               ),
-                              onPressed: () => ref.read(favoritesProvider.notifier).toggleFavorite(module.id),
+                              onPressed: () => ref
+                                  .read(favoritesProvider.notifier)
+                                  .toggleFavorite(module.id),
                             ),
-                            onTap: () {
-                              Navigator.push(
-                                context,
-                                MaterialPageRoute(builder: (context) => module.buildUI(context)),
-                              );
-                            },
+                            onTap: () => _openModule(module),
+                            onLongPress: () => _showModuleOptions(module),
                           );
                         }).toList(),
                       ),
