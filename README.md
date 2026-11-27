@@ -9,6 +9,7 @@ An ad-free, completely offline, all-in-one multi-utility calculator built with F
 - **Unified Semantic Design:** Consistent slate-and-accent design system (`OmniTheme`) with smooth dark-mode ergonomics.
 - **Customizable Dashboard & Favorites:** Pin frequently used calculators to a compact, quick-access gradient grid on the home screen.
 - **Universal Live Search:** Instant, multi-indexed search covering module titles, descriptions, and inner toolkit operational modes.
+- **Native Home-Screen Shortcuts:** Long-press any calculator to pin a direct shortcut to your Android home screen for instant launch.
 
 ---
 
